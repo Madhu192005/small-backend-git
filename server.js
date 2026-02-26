@@ -1,61 +1,52 @@
-const express = require("express");
-const multer = require("multer");
-const fs = require("fs");
-const path = require("path");
-const app = express();
-app.use(express.static("public"));
-app.use(express.json());
-
-const upload=multer({dest:"uploads/"}); // save directly in uploads
-const DB_FILE="versions.json";
-function readDB() {
-    if(!fs.existsSync(DB_FILE)) return {};
-    try{
-        return JSON.parse(fs.readFileSync(DB_FILE));
-    }catch{
-        return {};
-    }
-}
-function writeDB(data) {
-    fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2));
-}
-// ===== Upload file =====
-app.post("/upload", upload.single("file"),(req, res)=>{
-    if (!req.file) return res.status(400).send("No file uploaded");
-    const db=readDB();
-    const name=req.file.originalname;
-    if(!db[name])db[name]=[];
-    const version=db[name].length + 1;
-    const newName=`${path.parse(name).name}_v${version}${path.extname(name)}`;
-    fs.renameSync(req.file.path, path.join("uploads", newName));
-    db[name].push({ version, file: newName, date: new Date() });
-    writeDB(db);
-    res.json({message: "Version saved", version});
+const express=require("express");
+const app=express();
+const PORT=3000;
+app.use(express.json()); //middleware
+let users=[
+  {id:1,name:"Madhu",age:21},
+  {id:2,name:"Arun",age:22}
+];
+app.get("/users",(req,res)=>{ // GET - Read all users
+  res.json(users);
 });
-// ===== Get version history =====
-app.get("/history/:filename",(req,res)=>{
-    const db=readDB();
-    res.json(db[req.params.filename]||[]);
+app.get("/users/:id",(req,res)=>{
+  const user=users.find(u=>u.id==req.params.id); //GET - Read single user
+  if(!user)
+    return res.status(404).json({ message: "User not found" });
+  res.json(user);
 });
-// ===== Delete version =====
-app.delete("/version/:file", (req, res) => {
-    const db = readDB();
-    const f = req.params.file;
-    let found = false;
-    for (let name in db) {
-        db[name]=db[name].filter(v => {
-            if (v.file===f) {
-                found=true;
-                return false;
-            }
-            return true;
-        });
-        if (!db[name].length) delete db[name];
-    }
-    if (!found) return res.status(404).send("Version not found");
-    const filePath = path.join("uploads", f);
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-    writeDB(db);
-    res.send("Version deleted successfully");
+app.post("/users",(req,res) => { // POST - Create user
+  const{name,age}=req.body;
+  const newUser={
+    id: users.length + 1,
+    name,
+    age
+  };
+  users.push(newUser);
+  res.status(201).json({
+    message: "User created",
+    user: newUser
+  });
 });
-app.listen(3000, () => console.log("Server running at http://localhost:3000")); //server starts
+app.put("/users/:id", (req, res) => { // PUT - Update user
+  const user = users.find(u => u.id == req.params.id);
+  if (!user)
+    return res.status(404).json({ message: "User not found" });
+  user.name = req.body.name || user.name;
+  user.age = req.body.age || user.age;
+  res.json({
+    message: "User updated",
+    user
+  });
+});
+app.delete("/users/:id", (req, res) => { // DELETE - Remove user
+  const index = users.findIndex(u => u.id == req.params.id);
+  if (index === -1)
+    return res.status(404).json({ message: "User not found" });
+  users.splice(index, 1);
+  res.json({ message: "User deleted" });
+});
+// Start server
+app.listen(PORT, () => {
+  console.log(`Server running at http://localhost:${PORT}`);
+});
